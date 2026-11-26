@@ -1,0 +1,72 @@
+schema_version: tau_spin_benchmark_rec_v1
+physics_contract:
+  terminal_tau: last_same_sign_tau_copy
+  production_angle: electron_and_tau_minus_in_tau_pair_rest_frame
+  bins: [-1.0, -0.5, 0.0, 0.5, 1.0]
+  likelihood: sum_log_1_plus_P_hL
+  profile_interval: minus_2_delta_logL_equals_1
+  pi_polarimeter_sha256: 9fb60e18f5200465c34ce0d1f49c34e4efd5fd7183b3865a789810f3e9ea38e9
+  rho_polarimeter_sha256: dd76fee5073eb6a706bb253e85f5a18aee48b414fff14fac457aff25c358e6a9
+  likelihood_sha256: 74c8bbb283508a9c6203fec55bedb628c9f16afe6fc4a44b163133e7b1ac80c7
+
+samples:
+  KKMCee:
+    display_label: KKMCee
+    generator: KKMCee 5.01 + TAUOLA
+    event_cap: 2000
+    available_events: 2000
+    source_identity: "700000001"
+    rec:
+      kind: single
+      path: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/KKMCee/ILD20260908_2k/truthlink/kk_ee_Ztautau_4991_REC_TruthlinkV1.edm4hep.root
+    provenance_source: configs/analysis/fcc_sample_catalog_v1.yaml
+    raw_gate:
+      status: KKMC_REC_PARTON_INTERFACE_VALIDATED
+      receipt: artifacts/tau_spin_raw_benchmark/kkmc_raw_rec_parton_validation.json
+      raw: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/KKMCee/kk_ee_Ztautau_4991.hepmc
+      raw_format: hepmc
+
+  P8:
+    display_label: PYTHIA8
+    generator: standalone PYTHIA8 20260909
+    event_cap: 100000
+    available_events: 10000
+    source_identity: "910000000--910000009"
+    rec:
+      kind: manifest
+      path: /lhome/ific/a/airqui/FCC/pythia_20260909_material/audit_P8O_P8H_stable10k/workflow_products_manifest.csv
+      filter_column: sample
+      filter_value: P8H
+      source_column: source_id
+      path_column: source_rec
+      events_column: events
+    provenance_source: configs/analysis/fcc_mc_comparisons_v1.yaml:p8o_p8h_stable10k
+    raw_gate:
+      status: P8_RAW_REC_MISMATCH
+      receipt: artifacts/tau_spin_rec_benchmark/p8_raw_rec_validation.json
+      source_identity: "910000000"
+      raw: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/samples_pythia_20260909/hepmc/out_0.hepmc
+      raw_format: hepmc
+      rec: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/P8_stable20260408_AB_10k/new_P8H/reco/P8H_source910000000_stable20260408_integratedTruthlinkV1_REC.edm4hep.root
+
+  W:
+    display_label: WHIZARD
+    generator: WHIZARD 3.0.3 + PYTHIA6 winter2023
+    event_cap: 100000
+    available_events: 1992000
+    source_identity: first_50_inventory_rows
+    rec:
+      kind: manifest
+      path: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/ILD20260821_2k/truthlink_assignment_v1/manifests/input_manifest.csv
+      source_column: source_file_id
+      path_column: input_REC
+      events_column: expected_events
+      first_rows: 50
+    provenance_source: FCC-tau-workflow/configs/campaigns/ild20260821_2k.yaml
+    raw_gate:
+      status: W_RAW_REC_MISMATCH
+      receipt: artifacts/tau_spin_rec_benchmark/w_raw_rec_validation.json
+      source_identity: "000242385"
+      raw: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/generation/stdhep/winter2023/wzp6_ee_tautau_ecm91p2/events_000242385.stdhep.gz
+      raw_format: stdhep
+      rec: /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/ILD20260821_2k/outputs/events_000242385/events_000242385_REC.edm4hep.root
