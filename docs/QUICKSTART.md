@@ -118,11 +118,14 @@ python -c 'import sys; from modules.fcc_workflow_interface import load_product_m
   "$WORKFLOW_MANIFEST"
 ```
 
-The authoritative `fcc_tau_workflow_product_manifest_v1` schema and
-`fcc_tau_association_v1` contract are owned by FCC-tau-workflow. A consumer-side
-example is mirrored in `configs/interfaces/example_workflow_product_manifest.yaml`.
-Direct and ancestor Parquet schemas can be checked with
-`modules.fcc_workflow_interface.read_association_table`.
+The canonical `fcc_tau_workflow_product_manifest_v2` schema and
+`fcc_tau_association_v2` contract are owned by FCC-tau-workflow. The mirrored
+canonical example is `configs/interfaces/example_workflow_product_manifest.yaml`.
+It requires standard `RecoMCTruthLink` and never falls back implicitly to a
+suffixed collection. Frozen v1 manifests remain readable through
+`configs/interfaces/example_workflow_product_manifest_v1.yaml` as explicit
+historical compatibility. Direct and ancestor Parquet schemas can be checked
+with `modules.fcc_workflow_interface.read_association_table`.
 
 ## 7. Validate a one-event G/L smoke result
 

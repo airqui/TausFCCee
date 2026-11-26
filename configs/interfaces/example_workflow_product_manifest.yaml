@@ -1,10 +1,64 @@
-schema_version: fcc_tau_workflow_product_manifest_v1
-association_contract: fcc_tau_association_v1
-sample: W
+schema_version: fcc_tau_workflow_product_manifest_v2
+association_contract: fcc_tau_association_v2
+manifest_status: final_validated
+manifest_purpose: production
+campaign_id: future_benchmark_example
+sample: P8H
+event_identity:
+  fields: [sample, source_file_id, event_in_file]
+  event_in_file_indexing: zero_based
+  edm_event_header_independent: true
+truth_relations:
+  profile: standard_reco_mc_truth_link_v1
+  producer: RecoMCTruthLinker
+  primary_collection: RecoMCTruthLink
+  full_reco_relation: true
+  generation_mode: integrated_reconstruction
+  runtime_checks_required: [collection_presence, valid_endpoints, finite_weights, inverse_consistency, single_producer]
+  collections:
+    - {name: RecoMCTruthLink, direction: pfo_to_mc, from_collection: PandoraPFOs, from_type: 'edm4hep::ReconstructedParticle', to_collection: MCParticles, to_type: 'edm4hep::MCParticle', required: true}
+    - {name: MCTruthRecoLink, direction: mc_to_pfo, from_collection: MCParticles, from_type: 'edm4hep::MCParticle', to_collection: PandoraPFOs, to_type: 'edm4hep::ReconstructedParticle', required: true, inverse_of: RecoMCTruthLink}
+    - {name: MarlinTrkTracksMCTruthLink, direction: track_to_mc, from_collection: MarlinTrkTracks, from_type: 'edm4hep::Track', to_collection: MCParticles, to_type: 'edm4hep::MCParticle', required: true}
+    - {name: MCTruthMarlinTrkTracksLink, direction: mc_to_track, from_collection: MCParticles, from_type: 'edm4hep::MCParticle', to_collection: MarlinTrkTracks, to_type: 'edm4hep::Track', required: true, inverse_of: MarlinTrkTracksMCTruthLink}
+    - {name: ClusterMCTruthLink, direction: cluster_to_mc, from_collection: PandoraClusters, from_type: 'edm4hep::Cluster', to_collection: MCParticles, to_type: 'edm4hep::MCParticle', required: true}
+    - {name: MCTruthClusterLink, direction: mc_to_cluster, from_collection: MCParticles, from_type: 'edm4hep::MCParticle', to_collection: PandoraClusters, to_type: 'edm4hep::Cluster', required: true, inverse_of: ClusterMCTruthLink}
+    - {name: CalohitMCTruthLink, direction: calorimeter_hit_to_mc, from_collection: CalorimeterHits, from_type: 'edm4hep::CalorimeterHit', to_collection: MCParticles, to_type: 'edm4hep::MCParticle', required: true}
 products:
-  - source_file_id: "033851393"
-    source_rec: /data/events_033851393_REC.edm4hep.root
-    direct_assignment: /data/033851393_Ldirect.parquet
-    ancestor_assignment: /data/033851393_Lancestor.parquet
+  - source_file_id: "910000000"
+    sample: P8H
+    event_count: 1000
+    input_artifact:
+      uri: /data/input/out_0.hepmc
+      format: hepmc3
+      checksum: {algorithm: sha256, value: "1111111111111111111111111111111111111111111111111111111111111111"}
+    rec:
+      uri: /data/reco/P8H_910000000_REC.edm4hep.root
+      format: edm4hep_root
+      event_count: 1000
+      checksum: {algorithm: sha256, value: "2222222222222222222222222222222222222222222222222222222222222222"}
+      collection_inventory:
+        - {name: MCParticles, collection_type: 'edm4hep::MCParticle', total_entries: 1}
+        - {name: PandoraPFOs, collection_type: 'edm4hep::ReconstructedParticle', total_entries: 1}
+        - {name: RecoMCTruthLink, collection_type: relation, total_entries: 1}
+        - {name: MCTruthRecoLink, collection_type: relation, total_entries: 1}
+        - {name: MarlinTrkTracksMCTruthLink, collection_type: relation, total_entries: 1}
+        - {name: MCTruthMarlinTrkTracksLink, collection_type: relation, total_entries: 1}
+        - {name: ClusterMCTruthLink, collection_type: relation, total_entries: 1}
+        - {name: MCTruthClusterLink, collection_type: relation, total_entries: 1}
+        - {name: CalohitMCTruthLink, collection_type: relation, total_entries: 1}
+    direct_assignment:
+      uri: /data/assignments/P8H_910000000_Ldirect.parquet
+      format: parquet
+      definition_version: truthlink_assignment_v1
+      event_count: 1000
+      checksum: {algorithm: sha256, value: "3333333333333333333333333333333333333333333333333333333333333333"}
+    ancestor_assignment:
+      uri: /data/assignments/P8H_910000000_Lancestor.parquet
+      format: parquet
+      definition_version: truthlink_ancestor_assignment_v1
+      event_count: 1000
+      checksum: {algorithm: sha256, value: "4444444444444444444444444444444444444444444444444444444444444444"}
     truth_definition_version: selected_truth_v1
-    input_provenance: /data/033851393_Ldirect.json
+    validation:
+      status: passed
+      receipt: /data/validation/P8H_910000000_receipt.json

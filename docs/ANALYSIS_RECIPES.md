@@ -77,7 +77,7 @@ validated `reco` mode. See [Troubleshooting](TROUBLESHOOTING.md).
 selected generator-level ancestry without treating them as interchangeable.
 
 **Inputs.** G Parquet output, workflow L_direct/L_ancestor products, source REC
-provenance, and a `fcc_tau_workflow_product_manifest_v1` manifest.
+provenance, and a canonical `fcc_tau_workflow_product_manifest_v2` manifest.
 
 **Command.** First validate the interface and manifest:
 
@@ -96,7 +96,9 @@ script; its actual CLI is `--config`.
 Recipe C.
 
 **Validation.** Contract versions, product columns, source/event/PFO joins,
-common denominators, and frozen anchor tables must pass.
+common denominators, and frozen anchor tables must pass. Phase 0A.4a validates
+the canonical manifest independently; direct ingestion by the main comparison
+pipeline remains the planned Phase 0A.4b interface adaptation.
 
 **Common issues.** Using derived event integers as identity, joining the wrong
 reconstruction provenance, or mistaking a candidate relation for a final

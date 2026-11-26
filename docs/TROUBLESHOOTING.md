@@ -57,7 +57,7 @@
 - **Cause:** wrong manifest type or an ad-hoc product list.
 - **Diagnostic:** run `python scripts/validation/validate_fcc_contracts.py` and
   call `load_product_manifest` on the file.
-- **Resolution:** use `fcc_tau_workflow_product_manifest_v1` with
+- **Resolution:** use canonical `fcc_tau_workflow_product_manifest_v2` with standard `RecoMCTruthLink`, or an explicit historical v1 manifest with
   `fcc_tau_association_v1`; regenerate from authoritative product metadata.
 
 ## L product join failure

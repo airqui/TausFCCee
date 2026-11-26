@@ -12,9 +12,16 @@ from typing import Iterable
 
 import yaml
 
+from modules.fcc_workflow_manifest_v2 import (
+    ASSOCIATION_CONTRACT,
+    PRODUCT_MANIFEST_SCHEMA,
+    validate_product_manifest_v2,
+)
 
-WORKFLOW_ASSOCIATION_CONTRACT = "fcc_tau_association_v1"
-PRODUCT_MANIFEST_SCHEMA = "fcc_tau_workflow_product_manifest_v1"
+
+WORKFLOW_ASSOCIATION_CONTRACT = ASSOCIATION_CONTRACT
+LEGACY_WORKFLOW_ASSOCIATION_CONTRACT = "fcc_tau_association_v1"
+LEGACY_PRODUCT_MANIFEST_SCHEMA = "fcc_tau_workflow_product_manifest_v1"
 EVENT_KEY_FIELDS = ("sample", "source_file_id", "event_in_file")
 DIRECT_REQUIRED_COLUMNS = {
     "source_file_id", "event_in_file", "pfo_index", "truthlink_status",
@@ -35,10 +42,12 @@ def load_product_manifest(path: str | Path) -> dict:
         data = yaml.safe_load(source.read_text())
     if not isinstance(data, dict):
         raise ValueError("workflow manifest must contain a mapping")
-    if data.get("schema_version") != PRODUCT_MANIFEST_SCHEMA:
+    if data.get("schema_version") == PRODUCT_MANIFEST_SCHEMA:
+        return validate_product_manifest_v2(data)
+    if data.get("schema_version") != LEGACY_PRODUCT_MANIFEST_SCHEMA:
         raise ValueError("unsupported workflow product manifest schema")
-    if data.get("association_contract") != WORKFLOW_ASSOCIATION_CONTRACT:
-        raise ValueError("unsupported workflow association contract")
+    if data.get("association_contract") != LEGACY_WORKFLOW_ASSOCIATION_CONTRACT:
+        raise ValueError("unsupported historical workflow association contract")
     if not isinstance(data.get("sample"), str) or not data["sample"]:
         raise ValueError("workflow manifest requires a non-empty sample")
     products = data.get("products")
