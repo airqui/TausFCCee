@@ -80,7 +80,7 @@ variabs_hist:
 - histoGenPhotonP # Momento foton gen
 - histoGenPhotonTheta # Theta foton gen
 - histoRecoPhotonP # Momento foton reco
-- histoRecoPhotonTheta # Theta foton reco 
+- histoRecoPhotonTheta # Theta foton reco
 - hEffiGenPhotonTheta # Eficiencia theta foton
 - hEffiGenTauPionP # Eficiencia momento pion
 - histoMatchedGenPionP # Momento pion gen emparejado
@@ -107,7 +107,7 @@ variabs_hist:
 - hRecoThreePhotonMatchTwostrMassP
 - hRecoThreePhotonNoMatchstrMassP
 - hRecoConstTwoPhotonAngDist
-- hRecoRhoPiDecayP 
+- hRecoRhoPiDecayP
 - hGenRhoPiDecayP
 - hRecoRhoTwoPhotonDecayP
 - hGenRhoTwoPhotonDecayP
@@ -141,21 +141,21 @@ variabs_hist:
 - histoMatchedTauThetaRes10
 - histoGenTauP
 - histoGenTauVisP
-- histoGenTauP0 
-- histoGenTauP1 
-- histoGenTauP2 
-- histoGenTauP10 
-- histoGenTauVisP0 
-- histoGenTauVisP1 
-- histoGenTauVisP2 
-- histoGenTauVisP10 
-- histoMatchedGenTauP0 
-- histoMatchedGenTauP1 
-- histoMatchedGenTauP2 
-- histoMatchedGenTauP10 
-- histoMatchedGenTauVisP0 
-- histoMatchedGenTauVisP1 
-- histoMatchedGenTauVisP2 
+- histoGenTauP0
+- histoGenTauP1
+- histoGenTauP2
+- histoGenTauP10
+- histoGenTauVisP0
+- histoGenTauVisP1
+- histoGenTauVisP2
+- histoGenTauVisP10
+- histoMatchedGenTauP0
+- histoMatchedGenTauP1
+- histoMatchedGenTauP2
+- histoMatchedGenTauP10
+- histoMatchedGenTauVisP0
+- histoMatchedGenTauVisP1
+- histoMatchedGenTauVisP2
 - histoMatchedGenTauVisP10
 - histoRecoTauP
 - histoRecoTauP0
@@ -163,7 +163,7 @@ variabs_hist:
 - histoRecoTauP2
 - histoRecoTauP10
 - histoTauPRes0
-- histoTauPRes1 
+- histoTauPRes1
 - histoTauPRes2
 - histoTauPRes10
 - histoMatchedTauPRes0
@@ -198,7 +198,7 @@ plot_together:
     y: "Efficiency"
     position: [0.65, 0.4, 0.9, 0.6]
     gridy: true
-  
+
   PionRecognitionPEfficiencyPerMissid:
     variabs:
       - hEffiGenAllPionsP
@@ -217,7 +217,7 @@ plot_together:
     y: "Efficiency"
     position: [0.65, 0.4, 0.9, 0.6]
     gridy: true
-  
+
   PionRecognitionThetaEfficiency:
     variabs:
       - hEffiGenAllPionsTheta
@@ -439,7 +439,7 @@ plot_together:
       - hRecoAllPhotonsP
     labels:
       - \text{Gen } \gamma
-      - \text{Gen matched } \gamma 
+      - \text{Gen matched } \gamma
       - \text{Reco matched } \gamma
     title: \gamma \text{ P Distribution}
     x: "P [GeV/c]"
@@ -486,7 +486,7 @@ plot_together:
   #   x: "P [GeV/c]"
   #   y: "Eventos"
   #   position: [0.6, 0.6, 0.9, 0.9]
-  
+
   PionP:
     linewidth: 4
     fill: True
@@ -558,7 +558,7 @@ plot_together:
     x: "Photon P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   ThreePhotonsPDist:
     variabs:
       - hRecoConstlessPhotonPa1strDist
@@ -582,7 +582,7 @@ plot_together:
     x: "1 Photon P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   ThreePhotonMatch:
     variabs:
       - hRecoThreePhotonMatchOnestrMassP
@@ -596,7 +596,7 @@ plot_together:
     x: "Photon P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   ThreePhotonsPMassZoom:
     variabs:
       - hRecoConstlessPhotonPa1strMassZoom
@@ -623,7 +623,7 @@ plot_together:
     y: "Events (normalized)"
     norm: True
     position: [0.7, 0.3, 0.9, 0.5]
-  
+
   RecoTwoPhotonPiRho:
     variabs:
       - hRecoRhoTwoPhotonDecayP
@@ -651,7 +651,7 @@ plot_together:
     x: "Component P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   RecoOnePhotonPiRho:
     variabs:
       - hRecoRhoOnePhotonDecayPiP
@@ -663,7 +663,7 @@ plot_together:
     x: "Component P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   GenOnePhotonPiRho:
     variabs:
       - hGenRhoOnePhotonDecayPiP
@@ -677,7 +677,7 @@ plot_together:
     x: "Component P [GeV/c]"
     y: "Events"
     norm: True
-  
+
   OnePhotonRecognition:
     variabs:
       - hGenRhoOnePhotonDecayPhotonP
@@ -709,7 +709,7 @@ plot_together:
     x: "(P_{Reco}-P_{Gen})/P_{Gen}"
     y: "Events"
     norm: True
-  
+
   RecoMatchedPResolution:
     variabs:
       - histoMatchedTauPRes0
@@ -738,10 +738,10 @@ plot_together:
       - (a_1 \rightarrow \pi 2\pi ^0\gamma)
       - (a_1 \rightarrow 3\pi \gamma)
     title: "Histogram of Matched Tau Theta Resolution"
-    x: "(\\theta_{Reco}-\\theta_{Gen})/\\theta_{Gen}" 
+    x: "(\\theta_{Reco}-\\theta_{Gen})/\\theta_{Gen}"
     y: "Events"
     norm: True
-  
+
   RecoThetaResolution:
     variabs:
       - histoTauThetaRes0
@@ -757,7 +757,7 @@ plot_together:
     x: "(\\theta_{Reco}-\\theta_{Gen})/\\theta_{Gen}"
     y: "Events"
     norm: True
-  
+
   EffiTheta:
     variabs:
       - hEffiGenTauTheta0
@@ -869,7 +869,7 @@ plot_together:
     x: "P [GeV/c]"
     y: "Events"
     position: [0.35, 0.35, 0.65, 0.54]
-    
+
   TauP1:
     variabs:
       - histoGenTauVisP1
@@ -933,7 +933,7 @@ Zoom:
 
 plot_titles_config_hist:
   histoRecoRhoMass:
-    title: \text{Masa }\rho 
+    title: \text{Masa }\rho
     x: \text{Masa [GeV/c}^2\text{]}
     y: "Eventos"
     fit: True
@@ -1175,7 +1175,7 @@ plot_titles_config_hist:
     title: "1 Photon P - pi"
     x: "Photon P [GeV/c]"
     y: "Events"
-  
+
   hRecoConstlessPhotonPa1strMassZoom:
     title: "3 Photons Mass (Mass Strategy) - a1 - Zoom"
     x: "Photon P [GeV/c]"
@@ -1204,7 +1204,7 @@ plot_titles_config_hist:
     title: "No Match Photon P (Mass Strategy)"
     x: "Photon P [GeV/c]"
     y: "Events"
-  
+
   hRecoConstTwoPhotonAngDist:
     title: "Two Photon Angle Dist"
     x: "Angle [rad]"
@@ -1257,7 +1257,7 @@ plot_titles_config_hist:
     title: "Gen Rho One Photon Decay Photon Angle"
     x: "Angle [rad]"
     y: "Events"
-  
+
   histoGenTauTheta0:
     title: "Gen Tau Theta (Decay 0)"
     x: "Theta [rad]"
@@ -1341,19 +1341,19 @@ plot_titles_config_hist:
   histoGenTauP0:
     title: "Gen Tau P (Decay 0)"
     x: "P [GeV/c]"
-    y: "Events"  
+    y: "Events"
   histoGenTauP1:
     title: "Gen Tau P (Decay 1)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoGenTauP2:
     title: "Gen Tau P (Decay 2)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoGenTauP10:
     title: "Gen Tau P (Decay 10)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoGenTauVisP0 :
     title: "Gen Tau Vis P (Decay 0)"
     x: "P [GeV/c]"
@@ -1361,43 +1361,43 @@ plot_titles_config_hist:
   histoGenTauVisP1:
     title: "Gen Tau Vis P (Decay 1)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoGenTauVisP2:
     title: "Gen Tau Vis P (Decay 2)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoGenTauVisP10:
     title: "Gen Tau Vis P (Decay 10)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauP0:
     title: "Matched Gen Tau P (Decay 0)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauP1:
     title: "Matched Gen Tau P (Decay 1)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauP2:
     title: "Matched Gen Tau P (Decay 2)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauP10:
     title: "Matched Gen Tau P (Decay 10)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauVisP0:
     title: "Matched Gen Tau Vis P (Decay 0)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauVisP1:
     title: "Matched Gen Tau Vis P (Decay 1)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauVisP2:
     title: "Matched Gen Tau Vis P (Decay 2)"
     x: "P [GeV/c]"
-    y: "Events" 
+    y: "Events"
   histoMatchedGenTauVisP10:
     title: "Matched Gen Tau Vis P (Decay 10)"
     x: "P [GeV/c]"
@@ -1552,6 +1552,16 @@ cm_config:
   # -21 = 3 prongs + hadron neutro absorbido (antes se colaba como id 10)
   decays: [-21, -20, -2, -1, -13, -11, 0, 1, 2, 10, 11, 12]
   # filas (eje gen): sin Unmatched (-2) ni pi n (-20/-21)
-  genDecays: [-1, -13, -11, 0, 1, 2, 10, 11, 12]
+  # genDecays: [-1, -13, -11, 0, 1, 2, 10, 11, 12]
+  genDecays: [-13, -11, 0, 1, 2, 10, 11, 12]
+
   photonDecays : [-21, 0, 1, 2, 3, 4, 10, 11, 12, 13]
   colorbar: false
+  # Normalizacion de la matriz: "row" (por clase gen -> eficiencia, por defecto),
+  # "column" (por clase reco -> pureza) o "both" para sacar las dos.
+  # La version por columnas se guarda como confusion_matrix_normalized_columns*.png
+  normalize: both
+  # Texto de las celdas: tamaño de fuente y decimales de los porcentajes >= 10 %
+  # (los < 10 % llevan uno más para no perder las migraciones pequeñas)
+  annot_fontsize: 16
+  annot_decimals: 0

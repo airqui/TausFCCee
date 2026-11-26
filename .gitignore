@@ -31,3 +31,13 @@ run/
 .coverage
 build/
 *.egg-info/
+# Plots de comparación CLD/ILD y logs de ejecución
+CompareCLDILD_*/
+logs/
+
+# Tablas intermedias pesadas de los estudios en docs/ (se regeneran con sus scripts)
+docs/**/*.npz
+docs/**/records.json
+
+TauTool/build/
+.vscode/

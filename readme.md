@@ -24,6 +24,7 @@ Start with:
 - [Scientific definitions](docs/SCIENTIFIC_DEFINITIONS.md)
 - [FCC analysis troubleshooting](docs/TROUBLESHOOTING.md)
 - [Frozen scientific reports](docs/scientific/README.md)
+- [Independent generator-level tau-spin benchmark](docs/TAU_SPIN_BENCHMARK.md)
 
 The maintained FCC path requires explicit input manifests and output roots; it
 does not use the historical `Results/` tree as a cross-repository API.
@@ -35,6 +36,29 @@ different environment, path, and `Results/` conventions. They are not part of
 the frozen FCC golden path. For the maintained FCC-ee analysis path, use the
 quick start, analysis recipes, scientific definitions, and troubleshooting
 pages linked above.
+### Tau-reconstruction configuration provenance
+
+The upstream reconstructed-tau workflow and the independent generator-level
+tau-spin benchmark are complementary analyses. The latter keeps its own frozen
+genealogy, rest-frame and polarimeter definitions; reconstructed-tau utilities
+must not be substituted for them.
+
+For upstream reconstructed-tau production, record both the extra-correction
+configuration and the cone axis with every output:
+
+- no `extra_reco_correction` section means the historical reconstruction is
+  used without an extra correction;
+- `extra_reco_correction.enable: false` explicitly disables all configured
+  correction modes;
+- `extra_reco_correction.enable: true` applies the listed modes, including
+  `pion_photon_fsr` when requested;
+- `cone_axis: running` is the historical/default running-sum axis;
+- `cone_axis: lead` is the optional fixed seed-pion axis and changes the
+  reconstructed-tau result.
+
+`config/default/taurecolong_optimal.yaml` enables `pion_photon_fsr`, while
+`config/default/taurecolong_optimal_nofsr.yaml` is its explicitly disabled
+counterpart. This does not retroactively change frozen FCC benchmark results.
 
 The main tools included are:
 - Identification of the generator-level tau leptons and their decay products (decay type).
@@ -277,7 +301,14 @@ to run over more than a handful of files.
 The matching is done **two independent ways**, and every output is produced for
 both:
 
-- **`dR`** — geometric matching by angular distance between gen and reco.
+- **`dR`** — geometric matching by angular distance between gen and reco. Only
+  gen particles that left a signal in the detector enter the matching: those
+  with no directly linked calorimeter hit (`CalohitMCTruthLink`) or track
+  (`SiTracksMCTruthLink`) are dropped, which removes mostly soft and
+  out-of-acceptance photons from the efficiency denominator. The links are
+  followed to the depositing particle itself, not to its status-1 ancestor, so
+  a gen particle seen only through secondaries (e.g. a converted photon) is
+  dropped too.
 - **`truthlink`** — matching via the `RecoMCTruthLink` collection (MC-truth
   energy-deposit weights). This branch is empty if the input files do not carry
   a readable `RecoMCTruthLink` (depends on the podio version that wrote them).
@@ -731,7 +762,7 @@ variable extraction, `make_p4`, histogram filling) and
 The pipeline runs on the standard Key4hep stack (all commands from the repo root):
 
 ```bash
-source setupKey4Hep.sh          # = source /cvmfs/sw.hsf.org/key4hep/setup.sh -r 2024-10-03
+source setupKey4Hep.sh          # = source /cvmfs/sw.hsf.org/key4hep/setup.sh -r 2026-04-08
 ```
 
 This release already provides ROOT, podio, edm4hep, numpy/pandas, `uproot` and
