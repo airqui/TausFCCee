@@ -26,7 +26,12 @@ from modules.fcc_truth_definitions import (
     reconstructed_pid_category,
     selected_truth_particle,
 )
-from modules.fcc_workflow_interface import truthlink_representative
+from modules.fcc_workflow_interface import (
+    PRODUCT_MANIFEST_SCHEMA,
+    load_product_manifest,
+    read_association_table,
+    truthlink_representative,
+)
 
 COMPARISON_SCHEMA = "fcc_mc_comparison_v1"
 # Legacy four-panel products remain unchanged; new machine-readable performance
@@ -462,39 +467,72 @@ def load_frozen_sample(spec: dict) -> SampleData:
                       pairs, terminal, decay, truth_counts, coverage, provenance)
 
 
-def _assignment_maps(direct_path: Path, ancestor_path: Path):
-    direct_rows = pq.read_table(direct_path).to_pylist()
-    ancestor_rows = pq.read_table(ancestor_path).to_pylist()
-    ancestor_by_pfo = {(int(row["event_in_file"]), int(row["pfo_index"])): row.get("ancestor_mc_index")
-                       for row in ancestor_rows}
-    if len(ancestor_by_pfo) != len(ancestor_rows) or len(direct_rows) != len(ancestor_rows):
-        raise AssertionError("direct/ancestor PFO-row join is not one-to-one")
-    pfo_map, direct, ancestor, by_event, ancestor_by_event = {}, defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
-    for row in direct_rows:
-        event, pfo = int(row["event_in_file"]), int(row["pfo_index"])
+def _assignment_rows(path: Path, level: str, spec: dict, rec: Path) -> dict:
+    canonical = spec.get("manifest_schema") == PRODUCT_MANIFEST_SCHEMA
+    table = read_association_table(path, level) if canonical else pq.read_table(path)
+    if canonical and level == "direct" and not {"sample", "source_file"}.intersection(table.column_names):
+        raise ValueError(f"{path}: direct assignment requires sample or source_file")
+
+    sample, source_id = spec["internal_name"], str(spec.get("source_file_id", ""))
+    expected = int(spec["expected_events"])
+    indexed = {}
+    rec_path = rec.resolve() if canonical else None
+    manifest_dir = expand_path(spec["manifest"]).parent if canonical else None
+    checked_sources = set()
+    for row in table.to_pylist():
+        if "sample" in row and row["sample"] != sample:
+            raise ValueError(f"{path}: assignment sample {row['sample']!r} does not match {sample!r}")
+        if source_id and "source_file_id" in row and row["source_file_id"] != source_id:
+            raise ValueError(f"{path}: assignment source_file_id does not match {source_id!r}")
+        # The existing direct assignment contract has no sample column. Its
+        # source REC binds the row to the sample in the validated manifest.
+        if canonical and level == "direct" and "source_file" in row:
+            source = row["source_file"]
+            if not isinstance(source, str) or not source:
+                raise ValueError(f"{path}: direct assignment requires a source REC path")
+            if source not in checked_sources:
+                if (manifest_dir / expand_path(source)).resolve() != rec_path:
+                    raise ValueError(f"{path}: assignment source REC does not match {rec}")
+                checked_sources.add(source)
+        event, pfo = row["event_in_file"], row["pfo_index"]
+        if (type(event) is not int or type(pfo) is not int
+                or not 0 <= event < expected or pfo < 0):
+            raise ValueError(f"{path}: invalid event/PFO indices {(event, pfo)!r}")
+        key = (sample, source_id, event, pfo)
+        if key in indexed:
+            raise ValueError(f"{path}: duplicate assignment key {key!r}")
+        indexed[key] = row
+    return indexed
+
+
+def _assignment_maps(direct_path: Path, ancestor_path: Path, spec: dict, rec: Path):
+    direct_rows = _assignment_rows(direct_path, "direct", spec, rec)
+    ancestor_rows = _assignment_rows(ancestor_path, "ancestor", spec, rec)
+    if direct_rows.keys() != ancestor_rows.keys():
+        raise ValueError(f"{direct_path} and {ancestor_path}: direct/ancestor PFO keys differ")
+    pfo_map = {}
+    direct, ancestor = defaultdict(list), defaultdict(list)
+    by_event, ancestor_by_event = defaultdict(list), defaultdict(list)
+    for key, row in direct_rows.items():
+        event, pfo = key[:3], key[-1]
         values = kine_values(row["pfo_energy"], row["pfo_px"], row["pfo_py"], row["pfo_pz"])
         item = {"pfo_index": pfo, "pfo_type": int(row["pfo_type"]),
                 "reco_category": reconstructed_pid_category(int(row["pfo_type"])),
                 "track_permille": int(row.get("track_permille") or 0),
                 "cluster_permille": int(row.get("cluster_permille") or 0), **values}
-        pfo_map[event, pfo] = item
+        pfo_map[key] = item
         by_event[event].append(row)
         if row.get("truthlink_status") == "assigned" and row.get("assigned_mc_index") is not None:
-            direct[event, int(row["assigned_mc_index"])].append(item)
-        promoted = ancestor_by_pfo[event, pfo]
+            direct[(*event, int(row["assigned_mc_index"]))].append(item)
+        promoted = ancestor_rows[key].get("ancestor_mc_index")
         ancestor_by_event[event].append(promoted)
         if promoted is not None:
-            ancestor[event, int(promoted)].append(item)
+            ancestor[(*event, int(promoted))].append(item)
     return pfo_map, direct, ancestor, by_event, ancestor_by_event
 
 
 def extract_workflow_sample(spec: dict) -> SampleData:
-    """Build normalized rows from a final REC and frozen workflow assignments.
-
-    It only loads the configured maintained association methods. G is computed
-    only when explicitly requested; L_direct/L_ancestor are always read from
-    existing assignment products and are never rebuilt here.
-    """
+    """Build normalized rows from a final REC and existing workflow assignments."""
     import podio.root_io as root_io
 
     internal, label = spec["internal_name"], spec["presentation_label"]
@@ -518,7 +556,11 @@ def extract_workflow_sample(spec: dict) -> SampleData:
         if Path(payload["input"]).resolve() != rec.resolve():
             raise RuntimeError("preflight receipt/input mismatch")
 
-    pfo_map, direct, ancestor, direct_by_event, ancestor_by_event = _assignment_maps(direct_path, ancestor_path)
+    source_id = str(spec.get("source_file_id", ""))
+    canonical = spec.get("manifest_schema") == PRODUCT_MANIFEST_SCHEMA
+    pfo_map, direct, ancestor, direct_by_event, ancestor_by_event = _assignment_maps(
+        direct_path, ancestor_path, spec, rec,
+    )
     truth, outcomes, pairs, terminal, decay = [], [], [], [], Counter()
     truth_counts = Counter()
     coverage = {method: Counter() for method in methods}
@@ -527,7 +569,12 @@ def extract_workflow_sample(spec: dict) -> SampleData:
     for event_index, event in enumerate(reader.get("events")):
         n_events += 1
         mc = list(event.get("MCParticles"))
-        pfos = list(event.get("PandoraPFOs")) if "G" in methods else []
+        event_key = (internal, source_id, event_index)
+        pfos = list(event.get("PandoraPFOs")) if canonical or "G" in methods else []
+        if canonical:
+            assigned_pfos = {row["pfo_index"] for row in direct_by_event.get(event_key, ())}
+            if assigned_pfos != {object_index(pfo) for pfo in pfos}:
+                raise ValueError(f"{rec}: assignment PFO inventory differs from REC for {event_key!r}")
         pdgs = [int(particle.getPDG()) for particle in mc]
         parents = [[object_index(parent) for parent in particle.getParents()] for particle in mc]
         daughters = [[object_index(child) for child in particle.getDaughters()] for particle in mc]
@@ -542,7 +589,7 @@ def extract_workflow_sample(spec: dict) -> SampleData:
             coverage["G"]["usable"] += len(matched_g_pfos)
             coverage["G"]["all"] += len(pfos)
 
-        for row in (direct_by_event.get(event_index, []) if "Ldirect" in methods else ()):
+        for row in (direct_by_event.get(event_key, []) if "Ldirect" in methods else ()):
             coverage["Ldirect"]["all"] += 1
             status, assigned = row.get("truthlink_status"), row.get("assigned_mc_index")
             if status == "assigned" and assigned is not None and int(assigned) in selected_set:
@@ -551,7 +598,7 @@ def extract_workflow_sample(spec: dict) -> SampleData:
                 coverage["Ldirect"]["ambiguous"] += 1
             elif status == "assigned":
                 coverage["Ldirect"]["non_analysis"] += 1
-        for promoted in (ancestor_by_event.get(event_index, []) if "Lancestor" in methods else ()):
+        for promoted in (ancestor_by_event.get(event_key, []) if "Lancestor" in methods else ()):
             coverage["Lancestor"]["all"] += 1
             coverage["Lancestor"]["usable"] += int(promoted is not None)
 
@@ -570,7 +617,7 @@ def extract_workflow_sample(spec: dict) -> SampleData:
             tau = has_tau_origin(pdgs, parents, index)
             kine = kine_particle(particle)
             base = {"sample": internal, "source_file": rec.name,
-                    "source_file_id": str(spec.get("source_file_id", "")), "event_in_file": event_index,
+                    "source_file_id": source_id, "event_in_file": event_index,
                     "truth_index": index, "truth_species": species, "truth_pdg": pdgs[index],
                     "tau_ancestor": tau, "parentless": not parents[index], **kine}
             truth.append(base)
@@ -584,9 +631,9 @@ def extract_workflow_sample(spec: dict) -> SampleData:
                 method_rows["G"] = (("association_unmatched", None) if g_pfo is None
                                     else ("associated_unique", g_pfo))
             if "Ldirect" in methods:
-                method_rows["Ldirect"] = strict_outcome(direct.get((event_index, index), []))
+                method_rows["Ldirect"] = strict_outcome(direct.get((*event_key, index), []))
             if "Lancestor" in methods:
-                method_rows["Lancestor"] = strict_outcome(ancestor.get((event_index, index), []))
+                method_rows["Lancestor"] = strict_outcome(ancestor.get((*event_key, index), []))
             for method, (outcome, pfo_index) in method_rows.items():
                 outcomes.append({**base, "truth_definition": method, "outcome": outcome})
                 if outcome != "associated_unique":
@@ -596,7 +643,7 @@ def extract_workflow_sample(spec: dict) -> SampleData:
                     reco = kine_particle(pfo)
                     category = reconstructed_pid_category(int(pfo.getPDG()))
                 else:
-                    item = pfo_map[event_index, pfo_index]
+                    item = pfo_map[(*event_key, pfo_index)]
                     reco = {key: item[key] for key in (
                         "energy", "p", "pt", "theta", "phi", "costheta", "px", "py", "pz",
                     )}
@@ -626,10 +673,48 @@ def extract_workflow_sample(spec: dict) -> SampleData:
             "source": "maintained G rows / Ldirect assignments / Lancestor assignments"})
     return SampleData(internal, label, expected, truth, outcomes, pairs, terminal, decay,
                       truth_counts, coverage_rows, {"adapter": "workflow_products",
-                                      "source_file_id": str(spec.get("source_file_id", "")), "rec": str(rec),
+                                      "source_file_id": source_id, "rec": str(rec),
                                       "direct": str(direct_path), "ancestor": str(ancestor_path),
                                       "association_methods": list(methods),
                                       "collect_tau_topology": collect_topology})
+
+
+def _manifest_parts(spec: dict, path: Path) -> tuple[list[dict], dict]:
+    if path.suffix.lower() == ".csv":
+        columns = spec.get("columns")
+        if not columns:
+            raise ValueError("legacy CSV workflow manifest requires a columns mapping")
+        entries = [
+            {"source_file_id": row[columns["source_id"]], "expected_events": int(spec["events_per_file"]),
+             **{field: row[columns[field]] for field in ("rec", "direct", "ancestor")}}
+            for row in read_csv(path)
+        ]
+        manifest_provenance = {"manifest_format": "legacy_csv"}
+    else:
+        manifest = load_product_manifest(path)
+        if manifest["schema_version"] != PRODUCT_MANIFEST_SCHEMA or manifest["manifest_status"] != "final_validated":
+            raise ValueError("comparison requires a final_validated V2 workflow manifest")
+        if manifest["sample"] != spec["internal_name"]:
+            raise ValueError("workflow manifest sample does not match comparison sample")
+        entries = [
+            {"source_file_id": row["source_file_id"], "expected_events": row["event_count"],
+             **{field: path.parent / expand_path(row[artifact]["uri"])
+                for field, artifact in (("rec", "rec"), ("direct", "direct_assignment"),
+                                        ("ancestor", "ancestor_assignment"))}}
+            for row in manifest["products"]
+        ]
+        manifest_provenance = {"manifest_schema": PRODUCT_MANIFEST_SCHEMA, "campaign_id": manifest["campaign_id"]}
+
+    include = set(map(str, spec.get("include_source_ids", [])))
+    selected = [entry for entry in entries if not include or entry["source_file_id"] in include]
+    source_ids = {entry["source_file_id"] for entry in selected}
+    if "" in source_ids or len(source_ids) != len(selected):
+        raise ValueError("workflow manifest contains missing or duplicate selected source IDs")
+    if include - source_ids:
+        raise ValueError("workflow manifest does not contain every configured source")
+    if sum(entry["expected_events"] for entry in selected) != int(spec["expected_events"]):
+        raise ValueError("workflow manifest event scope mismatch")
+    return selected, {**manifest_provenance, "source_file_ids": sorted(source_ids)}
 
 
 def load_sample(spec: dict) -> SampleData:
@@ -639,25 +724,10 @@ def load_sample(spec: dict) -> SampleData:
     if adapter == "workflow_products":
         return extract_workflow_sample(spec)
     if adapter == "workflow_manifest":
-        manifest = read_csv(expand_path(spec["manifest"]))
-        columns = spec["columns"]
-        include = set(map(str, spec.get("include_source_ids", [])))
-        parts = []
-        for row in manifest:
-            source_id = str(row[columns["source_id"]])
-            if include and source_id not in include:
-                continue
-            part = {**spec, "adapter": "workflow_products", "expected_events": int(spec["events_per_file"]),
-                    "source_file_id": source_id,
-                    "rec": row[columns["rec"]], "direct": row[columns["direct"]],
-                    "ancestor": row[columns["ancestor"]]}
-            part.pop("manifest", None); part.pop("columns", None); part.pop("include_source_ids", None)
-            parts.append(extract_workflow_sample(part))
-        if include and len(parts) != len(include):
-            raise AssertionError("workflow manifest does not contain every configured source")
+        entries, provenance = _manifest_parts(spec, expand_path(spec["manifest"]))
+        parts = [extract_workflow_sample({**spec, **provenance, **entry, "adapter": "workflow_products"})
+                 for entry in entries]
         expected = int(spec["expected_events"])
-        if sum(part.expected_events for part in parts) != expected:
-            raise AssertionError("workflow manifest event scope mismatch")
         decay = Counter(); truth_counts = Counter()
         for part in parts:
             decay.update(part.decay_modes); truth_counts.update(part.truth_counts)
@@ -669,7 +739,7 @@ def load_sample(spec: dict) -> SampleData:
             decay, truth_counts,
             _sum_coverage(parts, spec["presentation_label"]),
             {"adapter": "workflow_manifest", "manifest": spec["manifest"], "parts": len(parts),
-             "source_file_ids": sorted(include),
+             **provenance,
              "resolved_parts": [part.provenance for part in parts]})
     raise ValueError(f"unsupported sample adapter: {adapter}")
 

@@ -22,7 +22,11 @@ from modules.fcc_mc_comparison_outputs import (  # noqa: E402
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description=__doc__)
+    result = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="For adapter workflow_manifest, set manifest to a final_validated V2 YAML or JSON file. "
+               "Legacy .csv manifests require columns and events_per_file in the sample config.",
+    )
     result.add_argument("--comparison", required=True)
     result.add_argument("--config", type=Path, default=REPO / "configs/analysis/fcc_mc_comparisons_v1.yaml")
     result.add_argument("--output-root", type=Path, required=True)
