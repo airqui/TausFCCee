@@ -90,12 +90,17 @@ The authoritative cross-file event key is
 pair is `(source_file_id, event_in_file)`; add sample when joining datasets.
 PFO and MCParticle identities add `pfo_index` and `mc_index` respectively.
 
-Raw HitAnalysis Parquet currently stores a deterministic zero-based input-file
-ordinal in its `source_file_id` column. Before a cross-repository join, map
-that ordinal to the stable `source_file_id` declared by the corresponding
-input-manifest entry. The declared stable ID—not the local ordinal—is the
-authoritative cross-repository field. The maintained smoke validator performs
-and checks this mapping explicitly.
+V2 HitAnalysis association tables carry `sample` and the manifest's string
+`source_file_id`. The existing `reco` column is the PFO index for rows with
+a reconstructed particle. `event_in_file` remains zero-based. The manifest
+resolves local REC paths relative to its directory and follows symlinks.
+Each resolved path must map to exactly one source, and any explicit input
+list must cover the manifest's REC set exactly. Distinct resolved paths
+remain distinct even when they have the same basename.
+
+Historical HitAnalysis Parquet stores an integer input-file ordinal in
+`source_file_id`. Translate the ordinal through the legacy input manifest
+before joining workflow products.
 
 Cantor or packed integer event IDs are derived conveniences. Never assume
 `file_index*1000+event` or `file_index*2000+event`, and never use a convenience

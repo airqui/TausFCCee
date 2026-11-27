@@ -9,7 +9,12 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import yaml
 
-from modules.fcc_workflow_interface import load_product_manifest, read_association_table
+from modules.fcc_hit_analysis_identity import load_hit_workflow_manifest, manifest_local_path
+from modules.fcc_workflow_interface import (
+    PRODUCT_MANIFEST_SCHEMA,
+    load_product_manifest,
+    read_association_table,
+)
 
 
 def stable_source_id(raw_file_ordinal: int, inputs: list[dict]) -> str:
@@ -29,24 +34,73 @@ def main() -> None:
     if args.output.exists() or not args.output.parent.is_dir():
         raise FileExistsError(args.output)
 
-    hit_manifest = yaml.safe_load(args.hit_manifest.read_text())
-    inputs = hit_manifest["inputs"]
+    workflow = load_product_manifest(args.workflow_manifest)
+    sample = workflow["sample"]
     g_table = pq.read_table(args.result_dir / "association_results_full_dR.parquet")
-    g_rows = g_table.to_pylist()
+    canonical_g = "sample" in g_table.column_names
+    canonical_workflow = workflow["schema_version"] == PRODUCT_MANIFEST_SCHEMA
+    if canonical_workflow:
+        _, products = load_hit_workflow_manifest(args.workflow_manifest)
+        if len(products) != 1:
+            raise ValueError("the event-0 smoke fixture requires a single workflow REC")
+        rec, product = next(iter(products.items()))
+        assignment_paths = {
+            level: manifest_local_path(args.workflow_manifest, product[f"{level}_assignment"]["uri"])
+            for level in ("direct", "ancestor")
+        }
+    else:
+        product = workflow["products"][0]
+        assignment_paths = {level: product[f"{level}_assignment"] for level in ("direct", "ancestor")}
+
+    if canonical_g:
+        if not canonical_workflow:
+            raise ValueError("V2 HitAnalysis output requires a V2 workflow manifest")
+        _, hit_products = load_hit_workflow_manifest(args.hit_manifest, sample)
+        if rec not in hit_products or hit_products[rec]["source_file_id"] != product["source_file_id"]:
+            raise ValueError("HitAnalysis and workflow manifests disagree on REC identity")
+    else:
+        hit_manifest = yaml.safe_load(args.hit_manifest.read_text())
+        if hit_manifest["sample"] != sample:
+            raise ValueError("HitAnalysis input manifest sample does not match workflow sample")
+        inputs = hit_manifest.get("inputs")
+        if inputs is None:
+            raise ValueError("legacy G output requires a legacy HitAnalysis input manifest")
+
     mapped = []
-    for row in g_rows:
-        source_id = stable_source_id(int(row["source_file_id"]), inputs)
-        expected_name = Path(inputs[int(row["source_file_id"])]["path"]).name
+    for row in g_table.to_pylist():
+        if canonical_g:
+            if row["sample"] != sample or row["source_file_id"] != product["source_file_id"]:
+                raise ValueError("G sample/source identity does not match workflow manifest")
+            source_id = row["source_file_id"]
+            expected_name = Path(rec).name
+        else:
+            ordinal = int(row["source_file_id"])
+            source_id = stable_source_id(ordinal, inputs)
+            expected_name = Path(inputs[ordinal]["path"]).name
         if row["source_file"] != expected_name:
             raise ValueError("G source filename does not match input manifest")
         mapped.append({**row, "stable_source_file_id": source_id})
 
-    workflow = load_product_manifest(args.workflow_manifest)
-    product = workflow["products"][0]
-    direct = read_association_table(product["direct_assignment"], "direct").to_pylist()
-    ancestor = read_association_table(product["ancestor_assignment"], "ancestor").to_pylist()
-    direct_keys = [(str(row["source_file_id"]), int(row["event_in_file"]), int(row["pfo_index"])) for row in direct]
-    ancestor_keys = [(str(row["source_file_id"]), int(row["event_in_file"]), int(row["pfo_index"])) for row in ancestor]
+    direct = read_association_table(assignment_paths["direct"], "direct").to_pylist()
+    ancestor = read_association_table(assignment_paths["ancestor"], "ancestor").to_pylist()
+
+    def assignment_keys(rows, level):
+        keys = []
+        for row in rows:
+            row_sample = row.get("sample", sample)
+            if row_sample != sample or str(row["source_file_id"]) != str(product["source_file_id"]):
+                raise ValueError("workflow assignment sample/source does not match manifest")
+            if canonical_workflow and level == "direct":
+                source = row.get("source_file")
+                if source is None and "sample" not in row:
+                    raise ValueError("V2 direct assignment requires sample or source_file")
+                if source is not None and str(manifest_local_path(args.workflow_manifest, source)) != rec:
+                    raise ValueError("direct assignment source REC does not match workflow manifest")
+            keys.append((row_sample, str(row["source_file_id"]), int(row["event_in_file"]), int(row["pfo_index"])))
+        return keys
+
+    direct_keys = assignment_keys(direct, "direct")
+    ancestor_keys = assignment_keys(ancestor, "ancestor")
     matched = sorted(
         (int(row["reco"]), int(row["gen"]), int(row["Gen_pid"]))
         for row in mapped if int(row["reco"]) >= 0 and int(row["gen"]) >= 0
@@ -57,12 +111,10 @@ def main() -> None:
         for row in golden if row["G_status"] == "assigned"
     )
     stable_ids = {row["stable_source_file_id"] for row in mapped}
-    event_keys = {(row["stable_source_file_id"], int(row["event_in_file"])) for row in mapped}
+    event_keys = {(sample, row["stable_source_file_id"], int(row["event_in_file"])) for row in mapped}
     reco_indices = [int(row["reco"]) for row in mapped if int(row["reco"]) >= 0]
-    pfo_keys_compatible = {
-        (stable_source_id, event, pfo) for stable_source_id, event, pfo in direct_keys
-    } == {
-        (row["stable_source_file_id"], int(row["event_in_file"]), int(row["reco"]))
+    pfo_keys_compatible = set(direct_keys) == {
+        (sample, row["stable_source_file_id"], int(row["event_in_file"]), int(row["reco"]))
         for row in mapped if int(row["reco"]) >= 0
     }
     result = {
@@ -75,7 +127,8 @@ def main() -> None:
         "unmatched_truth_rows": sum(int(row["gen"]) >= 0 and int(row["reco"]) < 0 for row in mapped),
         "fake_pfo_rows": sum(int(row["gen"]) < 0 and int(row["reco"]) >= 0 for row in mapped),
         "pfo_count": len(reco_indices),
-        "raw_source_file_ordinals": sorted({int(row["source_file_id"]) for row in mapped}),
+        "source_identity_mode": "workflow_manifest_v2" if canonical_g else "legacy_input_ordinal",
+        "raw_source_file_ordinals": [] if canonical_g else sorted({int(row["source_file_id"]) for row in mapped}),
         "stable_source_file_ids": sorted(stable_ids),
         "dedup_mode": "reco",
         "duplicate_reco_indices": len(reco_indices) - len(set(reco_indices)),
@@ -91,7 +144,7 @@ def main() -> None:
         "note": "The independent historical product validates event-0 PFO-to-MC mapping, not the complete raw G row set.",
     }
     passed = (
-        result["events"] == 1 and result["g_rows"] > 0 and result["pfo_count"] == len(direct)
+        event_keys == {(sample, str(product["source_file_id"]), 0)} and result["g_rows"] > 0 and result["pfo_count"] == len(direct)
         and stable_ids == {str(product["source_file_id"])}
         and result["duplicate_reco_indices"] == 0
         and result["duplicate_direct_keys"] == 0 and result["duplicate_ancestor_keys"] == 0

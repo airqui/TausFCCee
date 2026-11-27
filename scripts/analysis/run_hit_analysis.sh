@@ -2,14 +2,19 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 --input-manifest FILE --output-root DIR [--workers N] [--prefix TAG] [--dedup-mode reco|gen] [--assoc-max-dr X] [--dry-run]" >&2
+    echo "usage: $0 (--input-manifest FILE|--workflow-manifest FILE) --output-root DIR [--workers N] [--prefix TAG] [--dedup-mode reco|gen] [--assoc-max-dr X] [--dry-run]" >&2
 }
 fail() { echo "ERROR: $*" >&2; exit 2; }
 
-manifest=""; output_root=""; workers=40; prefix=""; dedup_mode=reco; assoc_max_dr=0.1; dry_run=0
+manifest=""; manifest_mode=(); workflow_args=(); output_root=""; workers=40; prefix=""; dedup_mode=reco; assoc_max_dr=0.1; dry_run=0
 while (( $# )); do
     case "$1" in
-        --input-manifest) (( $# >= 2 )) || fail "--input-manifest requires a value"; manifest=$2; shift 2 ;;
+        --input-manifest|--workflow-manifest)
+            (( $# >= 2 )) || fail "$1 requires a value"
+            [[ -z "$manifest" ]] || fail "specify one input or workflow manifest"
+            manifest=$2
+            if [[ "$1" == --workflow-manifest ]]; then manifest_mode=(--workflow-v2); fi
+            shift 2 ;;
         --output-root) (( $# >= 2 )) || fail "--output-root requires a value"; output_root=$2; shift 2 ;;
         --workers) (( $# >= 2 )) || fail "--workers requires a value"; workers=$2; shift 2 ;;
         --prefix) (( $# >= 2 )) || fail "--prefix requires a value"; prefix=$2; shift 2 ;;
@@ -28,14 +33,19 @@ done
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 manifest=$(readlink -f "$manifest"); output_root=$(readlink -m "$output_root")
 test -r "$manifest" || fail "manifest is not readable: $manifest"
-mapfile -t input_files < <(python "$repo_root/scripts/analysis/manifest_rec_paths.py" "$manifest")
-sample=$(python "$repo_root/scripts/analysis/manifest_rec_paths.py" "$manifest" --sample-only)
-(( ${#input_files[@]} > 0 )) || fail "manifest contains no inputs"
+manifest_reader=(python -m scripts.analysis.manifest_rec_paths "$manifest" "${manifest_mode[@]}")
+paths=$(cd "$repo_root" && "${manifest_reader[@]}")
+[[ -n "$paths" ]] || fail "manifest contains no inputs"
+mapfile -t input_files <<< "$paths"
+sample=$(cd "$repo_root" && "${manifest_reader[@]}" --sample-only)
+if (( ${#manifest_mode[@]} )); then
+    workflow_args=(--workflow-manifest "$manifest" --sample "$sample")
+fi
 for input_file in "${input_files[@]}"; do test -s "$input_file" || fail "missing or empty REC: $input_file"; done
 prefix=${prefix:-${sample}_}
 
-command=(python "$repo_root/HitAnalysis/particle_level_analisis_parallel.py"
-    --input-list "${input_files[@]}" --output-root "$output_root" --prefix "$prefix"
+command=(python -m HitAnalysis.particle_level_analisis_parallel
+    "${workflow_args[@]}" --input-list "${input_files[@]}" --output-root "$output_root" --prefix "$prefix"
     --n-workers "$workers" --dedup-mode "$dedup_mode" --assoc-max-dr "$assoc_max_dr"
     -v --min-energy-cuts 10 --all-plot 11 13 22 211)
 printf 'Command:'; printf ' %q' "${command[@]}"; printf '\n'
@@ -47,4 +57,4 @@ mkdir -p "$output_root"
 python "$repo_root/scripts/analysis/write_run_metadata.py" \
     --repo-root "$repo_root" --output "$output_root/${prefix}results0.4_tph0.0_tpi0.0_n0.0_g0.0/run_metadata.json" \
     --sample "$sample" --source-manifest "$manifest" --input-count "${#input_files[@]}" \
-    --workers "$workers" --dedup-mode "$dedup_mode" --assoc-max-dr "$assoc_max_dr"
+    --workers "$workers" --dedup-mode "$dedup_mode" --assoc-max-dr "$assoc_max_dr" "${manifest_mode[@]}"

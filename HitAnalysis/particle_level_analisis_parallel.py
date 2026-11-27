@@ -29,6 +29,11 @@ from modules import (ParticleObjects, electronReco, muonReco, myutils, pi0Reco,
                      tauReco, particleMatch)
 from modules.ParticleObjects import RecoParticle
 from modules.analysis_hardening import make_event_id, resolve_worker_result, split_prediction_keys
+from modules.fcc_hit_analysis_identity import (
+    load_hit_workflow_manifest,
+    match_hit_rec_inputs,
+    worker_source_identities,
+)
 from modules.ResolutionFits import (fit_detector_performance, parse_particle,
                                     DEFAULT_FIT_E_BINS, DEFAULT_FIT_COS_BINS)
 
@@ -134,6 +139,9 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
     max_gen_pdg         = config_bundle.get("max_gen_pdg", None)
     weight_mode         = config_bundle.get("weight_mode", "decoded")
 
+    workflow_sources    = config_bundle.get("workflow_sources")
+    workflow_sample     = config_bundle.get("workflow_sample")
+
     df_list_dr = []
     df_list_truth = []
 
@@ -147,6 +155,9 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
         "Gen_Px", "Gen_Py", "Gen_Pz", "Reco_Px", "Reco_Py", "Reco_Pz",
         "source_file_id", "source_file", "event_in_file",
     ]
+
+    if workflow_sources is not None:
+        expected_cols.append("sample")
 
     # Contadores de diagnóstico para el resumen final del worker
     _truth_diag = {
@@ -173,6 +184,8 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
         df_out["source_file_id"] = source_file_id
         df_out["source_file"] = source_file
         df_out["event_in_file"] = event_in_file
+        if workflow_sources is not None:
+            df_out["sample"] = workflow_sample
         return df_out
 
     def _safe_get_value(obj, method_name, default=np.nan):
@@ -407,12 +420,16 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
     # Iteramos fichero a fichero para poder registrar source_file y event_in_file
     cumulative_local_eventid = 0
     for file_id_local, filename in enumerate(filenames_chunk):
-        source_file_id = global_file_offset + file_id_local
+        event_file_number = global_file_offset + file_id_local
+        source_file_id = event_file_number
+        if workflow_sources is not None:
+            source_file_id, event_file_number, expected_events = workflow_sources[filename]
         source_file = os.path.basename(filename)
         file_reader = root_io.Reader([filename])
         file_local_eventid = -1
         for file_local_eventid, event in enumerate(file_reader.get("events")):
             local_eventid = cumulative_local_eventid + file_local_eventid
+            event_id_global = make_event_id(event_file_number, file_local_eventid)
             if local_eventid % 1000 == 0:
                 logger.info("Worker %d: evento local %d", worker_id, local_eventid)
 
@@ -448,7 +465,7 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
                     )
 
                 df_reco_mc_links_truth = _get_reco_mc_links_truth(
-                    event, local_eventid, make_event_id(source_file_id, file_local_eventid)
+                    event, local_eventid, event_id_global
                 )
 
             except Exception as exc:
@@ -458,7 +475,6 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
                     f"worker {worker_id} failed at local event {local_eventid}"
                 ) from exc
 
-            event_id_global = make_event_id(source_file_id, file_local_eventid)
             df_out_dr = _normalize_links_df(df_reco_mc_links_dr, event_id_global,
                                             source_file_id=source_file_id, source_file=source_file,
                                             event_in_file=file_local_eventid)
@@ -471,7 +487,10 @@ def process_chunk(filenames_chunk, mlpf_chunk, global_file_offset,
             if not df_out_truth.empty:
                 df_list_truth.append(df_out_truth)
 
-        cumulative_local_eventid += file_local_eventid + 1
+        processed_events = file_local_eventid + 1
+        if workflow_sources is not None and processed_events != expected_events:
+            raise ValueError(f"{filename}: expected {expected_events} REC events, found {processed_events}")
+        cumulative_local_eventid += processed_events
 
     # ── Resumen de diagnóstico de truth-links para este worker ───────────────
     logger.info(
@@ -514,6 +533,8 @@ def merge_results(partial_dfs):
     valid = [df for df in partial_dfs if not df.empty]
     if valid:
         return pd.concat(valid, ignore_index=True)
+    if partial_dfs:
+        return partial_dfs[0].copy()
     return pd.DataFrame(columns=["gen", "reco", "Gen_pid", "Reco_pid",
                                   "Gen_energy", "Reco_energy", "event_id",
                                   "Gen_Px", "Gen_Py", "Gen_Pz", "Reco_Px", "Reco_Py", "Reco_Pz",
@@ -544,6 +565,10 @@ def save_dataframe(df, outputpath, basename):
     if "source_file" in df.columns:
         # una entrada por fichero de entrada repetida en millones de filas
         df = df.astype({"source_file": "category"})
+
+    if "sample" in df.columns:
+        df = df.astype({"sample": "string", "source_file_id": "string",
+                        "event_id": "int64", "event_in_file": "int64"})
 
     engine = _parquet_engine()
     if engine is not None:
@@ -812,6 +837,11 @@ def main():
 
     def my_hook(parser):
         parser.add_argument(
+            "--workflow-manifest", type=Path,
+            help="Final validated V2 workflow manifest for stable source identities. "
+                 "Without it, source_file_id is the legacy input ordinal.",
+        )
+        parser.add_argument(
             "--sys-err", type=str, default="config/systematics/err_sys.yml",
             help="YAML con errores sistemáticos",
         )
@@ -968,9 +998,24 @@ def main():
     logger_config.info("Configuración:\n%s", pprint.pformat(general_configs, indent=4))
 
     # ── Carga de ficheros (solo en main, antes del fork) ─────────────────────
-    filenames, mlpf_results = myutils.get_root_trees_path(
-        sample, gatr_results_path, loggers, test_arg, args
-    )
+    workflow_sources = None
+    if args.workflow_manifest is not None:
+        if gatr_results_path is not None or args.shard:
+            raise ValueError("--workflow-manifest is incompatible with --gatr-result and --shard")
+        sample, products = load_hit_workflow_manifest(args.workflow_manifest, args.sample)
+        filenames = match_hit_rec_inputs(products, args.input_list)
+        for filename in filenames:
+            rec = Path(filename)
+            if not rec.is_file() or rec.stat().st_size == 0:
+                raise FileNotFoundError(f"missing or empty manifest REC: {rec}")
+        workflow_sources = worker_source_identities(products)
+        run_config["general"]["sample"] = sample
+        mlpf_results = {}
+    else:
+        logger_io.info("Legacy source identity: source_file_id is the zero-based input ordinal")
+        filenames, mlpf_results = myutils.get_root_trees_path(
+            sample, gatr_results_path, loggers, test_arg, args
+        )
     logger_io.info("Leídos %d ficheros", len(filenames))
     logger_io.info("Primeros ficheros: %s", filenames[:10])
 
@@ -1012,6 +1057,8 @@ def main():
         "filter_gen_status": not args.skip_gen_status_filter,
         "max_gen_pdg":       args.max_gen_pdg,
         "weight_mode":       args.weight_mode,
+        "workflow_sources":  workflow_sources,
+        "workflow_sample":   sample if workflow_sources is not None else None,
     }
 
     # ── División del trabajo ──────────────────────────────────────────────────
@@ -1285,6 +1332,12 @@ def main():
     # Opciones de línea de comandos y parámetros efectivos del análisis, que
     # no estaban en el YAML de entrada (dedup, weight, filtros gen, bins...)
     run_config["cli_args"] = _yaml_safe(vars(args))
+    run_config["source_identity"] = (
+        {"mode": "workflow_manifest_v2", "sample": sample,
+         "manifest": str(args.workflow_manifest.resolve()),
+         "rec_by_source_file_id": {source_id: path for path, (source_id, _, _) in workflow_sources.items()}}
+        if workflow_sources is not None else {"mode": "legacy_input_ordinal"}
+    )
     run_config["particle_level"] = _yaml_safe({
         "dedup_mode":        args.dedup_mode,
         "weight_mode":       args.weight_mode,

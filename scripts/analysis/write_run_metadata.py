@@ -28,6 +28,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, required=True)
     parser.add_argument("--dedup-mode", required=True)
     parser.add_argument("--assoc-max-dr", type=float, required=True)
+    parser.add_argument("--workflow-v2", action="store_true")
     args = parser.parse_args()
     commit = subprocess.run(
         ["git", "-C", str(args.repo_root), "rev-parse", "HEAD"],
@@ -42,7 +43,8 @@ def main() -> None:
         "repo_commit": commit,
         "analysis_definition_version": "fcc_hit_analysis_hardened_v1",
         "geometric_association_contract": "geometric_association_v1",
-        "workflow_association_contract": "fcc_tau_association_v1",
+        "workflow_association_contract": "fcc_tau_association_v2" if args.workflow_v2 else "fcc_tau_association_v1",
+        "source_identity_mode": "workflow_manifest_v2" if args.workflow_v2 else "legacy_input_ordinal",
         "workers": args.workers,
         "dedup_mode": args.dedup_mode,
         "assoc_max_dr": args.assoc_max_dr,

@@ -35,7 +35,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--sample-only", action="store_true")
+    parser.add_argument("--workflow-v2", action="store_true")
     args = parser.parse_args()
+    if args.workflow_v2:
+        from modules.fcc_hit_analysis_identity import load_hit_workflow_manifest
+
+        sample, products = load_hit_workflow_manifest(args.manifest)
+        print(sample if args.sample_only else "\n".join(products))
+        return
     data = load(args.manifest)
     if args.sample_only:
         print(data["sample"])

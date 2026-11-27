@@ -100,10 +100,12 @@ Require worker completion without hidden exceptions, readable Parquet/plots,
 unique `(source_file_id,event_in_file)` identities, and metadata matching the
 input manifest and requested G settings.
 
-In raw HitAnalysis Parquet, `source_file_id` is the zero-based input-manifest
-ordinal. Map it through the manifest to the declared stable source ID before
-joining workflow L_direct/L_ancestor products; see
-[`SCIENTIFIC_DEFINITIONS.md`](SCIENTIFIC_DEFINITIONS.md#event-identity).
+For a final validated V2 workflow manifest, use `--workflow-manifest FILE`
+in place of `--input-manifest FILE`. Both association Parquet tables include
+the manifest `sample` and stable string `source_file_id`. Historical runs
+using `--input-manifest` keep integer file ordinals. Map those ordinals back
+through the legacy input manifest before joining workflow products. See
+[Event identity](SCIENTIFIC_DEFINITIONS.md#event-identity).
 
 ## 6. Load workflow L associations optionally
 
@@ -141,10 +143,11 @@ python scripts/validation/validate_hit_analysis_smoke.py \
   --output /path/to/new/g_hit_analysis_smoke_summary.json
 ```
 
-The output path must not already exist. The validator maps HitAnalysis's raw
-zero-based input ordinal through the input manifest before joining the stable
-workflow key, rejects duplicate keys, and checks the independent historical
-PFO-to-MC mapping. It is a validator only and does not run HitAnalysis.
+The output path must not already exist. For V2 output, provide the V2
+manifest used by HitAnalysis as `--hit-manifest`. The validator joins on
+the stable keys. For legacy output, it maps ordinals through the legacy
+HitAnalysis input manifest. Both modes check for duplicate keys and compare
+the single-REC event-0 PFO-to-MC mapping with the historical fixture.
 
 ## 8. Reproduce the frozen W/P8 migration-matrix study
 
