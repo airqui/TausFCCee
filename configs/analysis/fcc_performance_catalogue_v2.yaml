@@ -1,0 +1,26 @@
+schema_version: fcc_performance_catalogue_v2
+species:
+  Electron: [-11, 11]
+  Muon: [-13, 13]
+  Charged pion: [-211, 211]
+  Charged kaon: [-321, 321]
+  Proton: [-2212, 2212]
+  Photon: [22]
+bins:
+  p_gev: [0, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
+  energy_gev: [0, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
+  costheta: [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1]
+response:
+  minimum_trend_pairs: 20
+  charged_ratio: {min: 0.90, max: 1.10, bins: 80}
+  photon_ratio: {min: 0.20, max: 1.80, bins: 80}
+  momentum_residual: {min: -0.10, max: 0.10, bins: 80}
+  theta_residual_mrad: {min: -30, max: 30, bins: 80}
+selections:
+  inclusive: {}
+  fiducial:
+    p_min_gev: 1.0
+    abs_costheta_max: 0.95
+photon_origin:
+  definition: photon_origin_v1
+  beam_energy_gev: 45.6

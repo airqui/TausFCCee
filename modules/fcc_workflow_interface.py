@@ -6,6 +6,7 @@ validated before rows are exposed to analysis code.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Iterable
@@ -73,6 +74,55 @@ def authoritative_event_key(sample: str, source_file_id: str, event_in_file: int
     if not sample or not str(source_file_id) or int(event_in_file) < 0:
         raise ValueError("invalid event identity")
     return str(sample), str(source_file_id), int(event_in_file)
+
+
+def load_interface_receipt(path: str | Path, manifest_path: str | Path, manifest: dict) -> dict:
+    """Validate and normalize historical and Lustre V2 analysis receipts."""
+    manifest_path = Path(manifest_path).resolve()
+    receipt = json.loads(Path(path).read_text())
+    if (receipt.get("status") != "PASS" or receipt.get("sample") != manifest["sample"]
+            or receipt.get("campaign_id") != manifest["campaign_id"]):
+        raise ValueError("Interface receipt does not pass for the selected campaign and sample")
+
+    if "manifest_sha256_by_relative_path" in receipt:
+        hashes = receipt["manifest_sha256_by_relative_path"]
+        recorded = hashes.get("products.yaml")
+    else:
+        recorded = receipt.get("manifests", {}).get(str(manifest_path))
+        hashes = {"products.yaml": recorded}
+    with manifest_path.open("rb") as stream:
+        if recorded != hashlib.file_digest(stream, "sha256").hexdigest():
+            raise ValueError("Interface receipt does not match the selected manifest checksum")
+
+    sources = receipt["sources"]
+    if isinstance(sources, list):
+        by_id = {row["source_file_id"]: row for row in sources}
+        if len(by_id) != len(sources):
+            raise ValueError("Duplicate source ID in interface receipt")
+        sources = by_id
+    expected = {row["source_file_id"]: row["event_count"] for row in manifest["products"]}
+    if not isinstance(sources, dict) or set(sources) != set(expected):
+        raise ValueError("Interface receipt source IDs differ from the manifest")
+    for source, row in sources.items():
+        if (not isinstance(row, dict) or row.get("events") != expected[source]
+                or type(row.get("pfos")) is not int or row["pfos"] < 0):
+            raise ValueError(f"Invalid interface receipt counts for source {source}")
+    if (receipt.get("event_keys") != sum(expected.values())
+            or receipt.get("pfo_keys") != sum(row["pfos"] for row in sources.values())):
+        raise ValueError("Interface receipt totals differ from source counts")
+
+    empty = receipt.get("zero_pfo_event_keys", receipt.get("empty_events"))
+    if not isinstance(empty, list):
+        raise ValueError("Interface receipt requires the zero-PFO event inventory")
+    for event in empty:
+        if (not isinstance(event, list) or len(event) != 3 or event[0] != manifest["sample"]
+                or event[1] not in expected or type(event[2]) is not int
+                or not 0 <= event[2] < expected[event[1]]):
+            raise ValueError(f"Invalid zero-PFO event identity: {event!r}")
+    if len({tuple(event) for event in empty}) != len(empty):
+        raise ValueError("Duplicate zero-PFO event identity")
+    return {**receipt, "sources": sources, "zero_pfo_event_keys": sorted(empty),
+            "manifest_sha256_by_relative_path": hashes}
 
 
 def validate_association_columns(columns: Iterable[str], level: str) -> None:
