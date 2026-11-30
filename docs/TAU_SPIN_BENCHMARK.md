@@ -393,13 +393,16 @@ building the summary.
 
 ## Tested reproduction
 
-Start exactly with:
+Use a fresh Bash shell and a writable personal Lustre directory. In the
+following commands, set `analysis` to your TausFCCee clone and
+`STUDENT_LUSTRE` to that directory.
 
 ```bash
-cd /lhome/ific/a/airqui/FCC/TausFCCee
+cd "$analysis"
 source /cvmfs/sw.hsf.org/key4hep/releases/2026-04-08/x86_64-almalinux9-gcc14.2.0-opt/key4hep-stack/2026-04-08-i6h4f2/setup.sh
-export PYTHONPYCACHEPREFIX=/tmp/tau-spin-pycache
-export MPLCONFIGDIR=/tmp/tau-spin-mpl
+spin_work=$(mktemp -d "$STUDENT_LUSTRE/tau-spin.XXXXXXXX")
+mkdir "$spin_work/matplotlib"
+export MPLCONFIGDIR="$spin_work/matplotlib" PYTHONDONTWRITEBYTECODE=1
 ```
 
 Do not install packages. Inspect the CLI with:
@@ -418,32 +421,51 @@ python scripts/analysis/benchmark_tau_spin_raw_three_mc.py sample \
   --sample KKMC --format hepmc \
   --input /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/KKMCee/20261019 \
   --max-events 120000 \
-  --output artifacts/tau_spin_raw_three_mc/kkmc_20261019_raw_tau_spin.json
+  --output "$spin_work/kkmc_20261019_raw_tau_spin.json"
 
 # P8 physics sample
 python scripts/analysis/benchmark_tau_spin_raw_three_mc.py sample \
   --sample P8 --format hepmc \
   --input /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/samples_pythia_20260909/hepmc \
   --max-events 10000 \
-  --output artifacts/tau_spin_raw_three_mc/pythia8_raw_tau_spin.json
+  --output "$spin_work/pythia8_raw_tau_spin.json"
 
 # W physics sample
 python scripts/analysis/benchmark_tau_spin_raw_three_mc.py sample \
   --sample W --format stdhep \
   --input /lustre/ific.uv.es/prj/gl/abehep.flc/FCC/generation/stdhep/winter2023/wzp6_ee_tautau_ecm91p2 \
   --stdhep-files 1 --events-per-file 100000 --max-events 100000 \
-  --output artifacts/tau_spin_raw_three_mc/whizard_raw_tau_spin.json
+  --output "$spin_work/whizard_raw_tau_spin.json"
 ```
 
-These expensive raw loops were not rerun for this report update. Given the
-three compact JSONs, regenerate the summary, six CSVs, and four plots with:
+Given the three compact JSONs, regenerate the summary, six CSVs, and four
+plots. The retained shared JSONs below let you skip the raw loops. After a
+raw replay, replace the `spin_json` assignment with
+`spin_json="$spin_work"`. The generated JSONs live outside Git.
 
 ```bash
+spin_json=/lhome/ific/a/airqui/FCC/TausFCCee/artifacts/tau_spin_raw_three_mc
 python scripts/analysis/benchmark_tau_spin_raw_three_mc.py summarize \
-  --kkmc artifacts/tau_spin_raw_three_mc/kkmc_20261019_raw_tau_spin.json \
-  --pythia8 artifacts/tau_spin_raw_three_mc/pythia8_raw_tau_spin.json \
-  --whizard artifacts/tau_spin_raw_three_mc/whizard_raw_tau_spin.json \
-  --output-dir artifacts/tau_spin_raw_three_mc
+  --kkmc "$spin_json/kkmc_20261019_raw_tau_spin.json" \
+  --pythia8 "$spin_json/pythia8_raw_tau_spin.json" \
+  --whizard "$spin_json/whizard_raw_tau_spin.json" \
+  --output-dir "$spin_work/summary"
+```
+
+If the first replay stalls at Matplotlib's font-cache message on a
+headless host, restrict Fontconfig to system fonts and a writable cache
+for this shell. Retry with a fresh summary output directory.
+
+```bash
+mkdir -p "$spin_work/font-cache"
+cat > "$spin_work/fonts.conf" <<EOF
+<?xml version="1.0"?>
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>$spin_work/font-cache</cachedir>
+</fontconfig>
+EOF
+export FONTCONFIG_FILE="$spin_work/fonts.conf"
 ```
 
 Sanity checks must confirm event-count and channel-census closure, physical
