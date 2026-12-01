@@ -1,5 +1,34 @@
 # Tau-spin benchmark: raw-generator longitudinal phase 1
 
+## Official November 30 PYTHIA8 sample
+
+The single-sample route uses the original HepMC3 in
+`/lustre/ific.uv.es/prj/gl/abehep.flc/FCC/generation/p8/20261130/hepmc/`.
+Use the dated April 8 setup in [Tested reproduction](#tested-reproduction)
+from a fresh shell. Run the existing focused tests there plus
+`tests/test_tau_spin_raw_sparse_summary.py`. Use a private writable
+directory and Matplotlib cache.
+
+```bash
+runner=scripts/analysis/benchmark_tau_spin_raw_three_mc.py
+input=/lustre/ific.uv.es/prj/gl/abehep.flc/FCC/generation/p8/20261130/hepmc
+python -B "$runner" sample --sample P8 --format hepmc --input "$input/out_0.hepmc" \
+  --max-events 1000 --output "$spin_work/official-pilot.json"
+python -B "$runner" summarize_one_sample --input "$spin_work/official-pilot.json" \
+  --output-dir "$spin_work/official-pilot"
+```
+
+After the pilot census, input checksum, fit ranges and table consistency
+pass, use the whole input directory with `--max-events 100000` and fresh
+output paths. The optional `--label` changes the plot label. The summary
+produces a JSON, six CSVs and four figures using the same definitions
+and sparse-bin behavior below. The pilot is a subset of the full run.
+The campaign results are under
+`/lustre/ific.uv.es/prj/gl/abehep.flc/FCC/ILD20261130/analysis/tau_spin_raw_{1k,100k}/`.
+
+The following sections document the separate historical three-generator
+benchmark.
+
 ## Status and physics question
 
 **Status: COMPLETE for the frozen phase-1 scope (`pi`, `rho`, and their

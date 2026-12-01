@@ -8,6 +8,8 @@ from scripts.analysis.benchmark_tau_spin_raw_three_mc import (
     FROZEN_HASHES,
     channel_payload,
     summarize,
+    parser,
+    summarize_one_sample,
 )
 
 
@@ -20,6 +22,7 @@ def test_sparse_summary_keeps_missing_fits_unavailable(tmp_path):
         n_pi, n_rho = sum(map(len, pi)), sum(map(len, rho))
         payload = {
             "sample": sample,
+            "sample_label": f"{sample} fixture",
             "physics_implementation_hashes": FROZEN_HASHES,
             "bin_edges": BIN_EDGES,
             "pi": channel_payload(pi, pi_diagnostic=True),
@@ -61,3 +64,19 @@ def test_sparse_summary_keeps_missing_fits_unavailable(tmp_path):
     assert yields["W"]["combined_fraction_valid"] == ""
     assert len(list(output.glob("*.csv"))) == 6
     assert len(list(output.glob("*.png"))) == 4
+
+
+    one = tmp_path / "single"
+    args = parser().parse_args(["summarize_one_sample", "--input", str(inputs["P8"]),
+                               "--output-dir", str(one)])
+    assert summarize_one_sample(args) == 0
+    single = json.loads((one / "summary.json").read_text())
+    assert single["presentation_label"] == "P8 fixture"
+    assert single["sample"] == summary["samples"]["P8"]
+    assert single["pi_rho_internal_consistency"] == summary["pi_rho_internal_consistency"]["P8"]
+    with (one / "pl_pi.csv").open(newline="") as stream:
+        fits = {row["bin"]: row for row in csv.DictReader(stream)}
+    assert fits[BIN_LABELS[1]]["P_L"] == ""
+    assert float(fits[BIN_LABELS[0]]["P_L"]) == one_event["p_hat"]
+    assert len(list(one.glob("*.csv"))) == 6
+    assert len(list(one.glob("*.png"))) == 4

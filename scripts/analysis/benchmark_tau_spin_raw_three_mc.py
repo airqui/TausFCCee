@@ -96,6 +96,10 @@ def parser() -> argparse.ArgumentParser:
     summary.add_argument("--pythia8", required=True, type=Path)
     summary.add_argument("--whizard", required=True, type=Path)
     summary.add_argument("--output-dir", required=True, type=Path)
+    one = subparsers.add_parser("summarize_one_sample", help="build tables and plots for one RAW sample")
+    one.add_argument("--input", required=True, type=Path)
+    one.add_argument("--label")
+    one.add_argument("--output-dir", required=True, type=Path)
     return result
 
 
@@ -378,7 +382,7 @@ def plot_available_fits(ax, positions, fits, *, color, label) -> None:
     )
 
 
-def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str) -> None:
+def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str, *, label: str | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -387,10 +391,10 @@ def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str) -> No
     offsets = {"KKMC": -0.04, "P8": 0.0, "W": 0.04}
     centers = [-0.75, -0.25, 0.25, 0.75]
     fig, ax = plt.subplots(figsize=(8.4, 5.4))
-    for sample in SAMPLES:
+    for sample in payloads:
         fits = [payloads[sample][channel][label] for label in BIN_LABELS]
-        x = [value + offsets[sample] for value in centers]
-        plot_available_fits(ax, x, fits, color=colors[sample], label=SAMPLE_LABELS[sample])
+        x = [value + (0 if label is not None else offsets[sample]) for value in centers]
+        plot_available_fits(ax, x, fits, color=colors.get(sample, "#0072B2"), label=label if label is not None else SAMPLE_LABELS[sample])
     ax.axhline(0.0, color="0.55", linewidth=0.8)
     ax.set_xlim(-1.0, 1.0)
     ax.set_ylim(-1.05, 1.05)
@@ -406,7 +410,7 @@ def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str) -> No
     plt.close(fig)
 
 
-def plot_inclusive(payloads: dict, path: Path) -> None:
+def plot_inclusive(payloads: dict, path: Path, *, label: str | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -416,13 +420,13 @@ def plot_inclusive(payloads: dict, path: Path) -> None:
     colors = {"KKMC": "#0072B2", "P8": "#D55E00", "W": "#009E73"}
     offsets = {"KKMC": -0.18, "P8": 0.0, "W": 0.18}
     fig, ax = plt.subplots(figsize=(8.4, 5.4))
-    for sample in SAMPLES:
+    for sample in payloads:
         fits = [payloads[sample][channel]["inclusive"] for channel in channels]
-        x = [index + offsets[sample] for index in range(3)]
-        plot_available_fits(ax, x, fits, color=colors[sample], label=SAMPLE_LABELS[sample])
+        x = [index + (0 if label is not None else offsets[sample]) for index in range(3)]
+        plot_available_fits(ax, x, fits, color=colors.get(sample, "#0072B2"), label=label if label is not None else SAMPLE_LABELS[sample])
     ax.axhline(0.0, color="0.55", linewidth=0.8)
     ax.set_xticks(range(3), labels)
-    ax.set_ylim(-0.65, 0.4)
+    ax.set_ylim(*((-1.05, 1.05) if label is not None else (-0.65, 0.4)))
     ax.set_ylabel(r"Inclusive $P_L^-$")
     ax.grid(axis="y", alpha=0.22)
     ax.legend(frameon=False, ncol=3, loc="upper center")
@@ -434,6 +438,69 @@ def plot_inclusive(payloads: dict, path: Path) -> None:
     plt.close(fig)
 
 
+def validate_sample_payload(sample: str, payload: dict) -> None:
+    if payload["sample"] != sample:
+        raise ValueError(f"sample mismatch for {sample}")
+    if payload["physics_implementation_hashes"] != FROZEN_HASHES:
+        raise RuntimeError(f"physics hash mismatch for {sample}")
+    if payload["bin_edges"] != list(BIN_EDGES):
+        raise RuntimeError(f"binning mismatch for {sample}")
+    # Older sample JSONs used NaN for the one-event pion diagnostic.
+    for fit in payload["pi"].values():
+        diagnostic = fit.get("stat_error_3mean")
+        if diagnostic is not None and math.isnan(diagnostic):
+            fit["stat_error_3mean"] = None
+
+
+def summarize_one_sample(args) -> int:
+    source_hashes()
+    payload = json.loads(args.input.read_text())
+    sample = payload["sample"]
+    validate_sample_payload(sample, payload)
+    label = args.label if args.label is not None else payload["sample_label"]
+    labels = (*BIN_LABELS, "inclusive")
+    channels = ("pi", "rho", "combined")
+    internal = {bin_label: difference(payload["pi"][bin_label], payload["rho"][bin_label])
+                for bin_label in labels}
+    out = args.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    names = ["summary.json", "channel_yields.csv", "pi_rho_internal_consistency.csv",
+             "pl_inclusive_summary.csv", "pl_inclusive_channel_summary.png"]
+    names.extend(f"pl_{channel}.{suffix}" for channel in channels for suffix in ("csv", "png"))
+    if any((out / name).exists() or (out / name).is_symlink() for name in names):
+        raise FileExistsError(f"Single-sample output already exists in {out}")
+    counts = payload["channel_counts"]
+    valid = counts["valid_tau_pairs"]
+    census = {"sample": sample, **counts}
+    for channel, count_key in zip(channels, ("pi_nu_clean", "rho_nu_clean", "pi_rho_usable_total"), strict=True):
+        census[f"{channel}_fraction_valid"] = counts[count_key] / valid if valid else None
+    summary = {"presentation_label": label, "sample": payload, "channel_census": census,
+               "pi_rho_internal_consistency": internal}
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n")
+    write_csv(out / "channel_yields.csv", list(census), [census])
+    consistency = [
+        {"bin": bin_label, "P_pi": payload["pi"][bin_label]["p_hat"],
+         "P_rho": payload["rho"][bin_label]["p_hat"], **internal[bin_label]}
+        for bin_label in labels
+    ]
+    write_csv(out / "pi_rho_internal_consistency.csv", list(consistency[0]), consistency)
+    inclusive = []
+    for channel in channels:
+        rows = []
+        for bin_label in labels:
+            fit = payload[channel][bin_label]
+            rows.append({"sample": sample, "channel": channel, "bin": bin_label, "N": fit["n"],
+                         "P_L": fit["p_hat"], "interval_low": fit["interval_low"],
+                         "interval_high": fit["interval_high"]})
+        write_csv(out / f"pl_{channel}.csv", list(rows[0]), rows)
+        inclusive.append(rows[-1])
+        plot_channels({sample: payload}, channel, out / f"pl_{channel}.png",
+                      f"Longitudinal polarization · {channel}", label=label)
+    write_csv(out / "pl_inclusive_summary.csv", list(inclusive[0]), inclusive)
+    plot_inclusive({sample: payload}, out / "pl_inclusive_channel_summary.png", label=label)
+    return 0
+
+
 def summarize(args) -> int:
     source_hashes()
     payloads = {
@@ -442,17 +509,7 @@ def summarize(args) -> int:
         "W": json.loads(args.whizard.read_text()),
     }
     for sample, payload in payloads.items():
-        if payload["sample"] != sample:
-            raise ValueError(f"sample mismatch for {sample}")
-        if payload["physics_implementation_hashes"] != FROZEN_HASHES:
-            raise RuntimeError(f"physics hash mismatch for {sample}")
-        if payload["bin_edges"] != list(BIN_EDGES):
-            raise RuntimeError(f"binning mismatch for {sample}")
-        # Older sample JSONs used NaN for the one-event pion diagnostic.
-        for fit in payload["pi"].values():
-            diagnostic = fit.get("stat_error_3mean")
-            if diagnostic is not None and math.isnan(diagnostic):
-                fit["stat_error_3mean"] = None
+        validate_sample_payload(sample, payload)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     internal = {}
@@ -539,6 +596,8 @@ def main() -> int:
     args = parser().parse_args()
     if args.command == "sample":
         return analyze_sample(args)
+    if args.command == "summarize_one_sample":
+        return summarize_one_sample(args)
     return summarize(args)
 
 
