@@ -221,7 +221,7 @@ def fit_payload(values: list[float], *, pi_diagnostic: bool = False) -> dict:
         payload["P_3mean"] = 3.0 * payload["mean_h_l"]
         payload["stat_error_3mean"] = (
             3.0 * statistics.stdev(values) / math.sqrt(len(values))
-            if len(values) > 1 else float("nan")
+            if len(values) > 1 else None
         )
     return payload
 
@@ -337,7 +337,7 @@ def analyze_sample(args) -> int:
         "estimator": "sum_i log(1 + P_L h_L_i), bounded to [-1,1]",
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    args.output.write_text(json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n")
     print(
         f"{args.sample}: events={args.max_events} valid={counts['valid_tau_pairs']} "
         f"pi={counts['pi_nu_clean']} rho={counts['rho_nu_clean']} "
@@ -346,14 +346,19 @@ def analyze_sample(args) -> int:
     return 0
 
 
-def symmetric_sigma(fit: dict) -> float:
+def symmetric_sigma(fit: dict) -> float | None:
+    if fit["err_low"] is None or fit["err_high"] is None:
+        return None
     return 0.5 * (fit["err_low"] + fit["err_high"])
 
 
 def difference(left: dict, right: dict) -> dict:
+    if left["p_hat"] is None or right["p_hat"] is None:
+        return {"delta": None, "approx_sigma": None, "approx_z": None}
     delta = left["p_hat"] - right["p_hat"]
-    sigma = math.hypot(symmetric_sigma(left), symmetric_sigma(right))
-    return {"delta": delta, "approx_sigma": sigma, "approx_z": delta / sigma}
+    left_sigma, right_sigma = symmetric_sigma(left), symmetric_sigma(right)
+    sigma = math.hypot(left_sigma, right_sigma) if left_sigma is not None and right_sigma is not None else None
+    return {"delta": delta, "approx_sigma": sigma, "approx_z": delta / sigma if sigma else None}
 
 
 def write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
@@ -361,6 +366,16 @@ def write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
         writer = csv.DictWriter(stream, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def plot_available_fits(ax, positions, fits, *, color, label) -> None:
+    points = [(x, fit) for x, fit in zip(positions, fits, strict=True)
+              if all(fit[field] is not None for field in ("p_hat", "err_low", "err_high"))]
+    ax.errorbar(
+        [x for x, _ in points], [fit["p_hat"] for _, fit in points],
+        yerr=[[fit["err_low"] for _, fit in points], [fit["err_high"] for _, fit in points]],
+        marker="o", linestyle="none", capsize=3, color=color, label=label,
+    )
 
 
 def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str) -> None:
@@ -375,10 +390,7 @@ def plot_channels(payloads: dict, channel: str, path: Path, subtitle: str) -> No
     for sample in SAMPLES:
         fits = [payloads[sample][channel][label] for label in BIN_LABELS]
         x = [value + offsets[sample] for value in centers]
-        y = [fit["p_hat"] for fit in fits]
-        yerr = [[fit["err_low"] for fit in fits], [fit["err_high"] for fit in fits]]
-        ax.errorbar(x, y, yerr=yerr, marker="o", linestyle="none", capsize=3,
-                    color=colors[sample], label=SAMPLE_LABELS[sample])
+        plot_available_fits(ax, x, fits, color=colors[sample], label=SAMPLE_LABELS[sample])
     ax.axhline(0.0, color="0.55", linewidth=0.8)
     ax.set_xlim(-1.0, 1.0)
     ax.set_ylim(-1.05, 1.05)
@@ -407,12 +419,7 @@ def plot_inclusive(payloads: dict, path: Path) -> None:
     for sample in SAMPLES:
         fits = [payloads[sample][channel]["inclusive"] for channel in channels]
         x = [index + offsets[sample] for index in range(3)]
-        ax.errorbar(
-            x, [fit["p_hat"] for fit in fits],
-            yerr=[[fit["err_low"] for fit in fits], [fit["err_high"] for fit in fits]],
-            marker="o", linestyle="none", capsize=3, color=colors[sample],
-            label=SAMPLE_LABELS[sample],
-        )
+        plot_available_fits(ax, x, fits, color=colors[sample], label=SAMPLE_LABELS[sample])
     ax.axhline(0.0, color="0.55", linewidth=0.8)
     ax.set_xticks(range(3), labels)
     ax.set_ylim(-0.65, 0.4)
@@ -441,6 +448,11 @@ def summarize(args) -> int:
             raise RuntimeError(f"physics hash mismatch for {sample}")
         if payload["bin_edges"] != list(BIN_EDGES):
             raise RuntimeError(f"binning mismatch for {sample}")
+        # Older sample JSONs used NaN for the one-event pion diagnostic.
+        for fit in payload["pi"].values():
+            diagnostic = fit.get("stat_error_3mean")
+            if diagnostic is not None and math.isnan(diagnostic):
+                fit["stat_error_3mean"] = None
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     internal = {}
@@ -468,16 +480,17 @@ def summarize(args) -> int:
         "physics_implementation_hashes": FROZEN_HASHES,
     }
     (args.output_dir / "tau_spin_raw_three_mc_summary.json").write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n"
+        json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n"
     )
 
     yield_rows = []
     for sample in SAMPLES:
         counts = payloads[sample]["channel_counts"]
         row = {"sample": sample, **counts}
-        row["pi_fraction_valid"] = counts["pi_nu_clean"] / counts["valid_tau_pairs"]
-        row["rho_fraction_valid"] = counts["rho_nu_clean"] / counts["valid_tau_pairs"]
-        row["combined_fraction_valid"] = counts["pi_rho_usable_total"] / counts["valid_tau_pairs"]
+        valid = counts["valid_tau_pairs"]
+        row["pi_fraction_valid"] = counts["pi_nu_clean"] / valid if valid else None
+        row["rho_fraction_valid"] = counts["rho_nu_clean"] / valid if valid else None
+        row["combined_fraction_valid"] = counts["pi_rho_usable_total"] / valid if valid else None
         yield_rows.append(row)
     write_csv(args.output_dir / "channel_yields.csv", list(yield_rows[0]), yield_rows)
 

@@ -393,14 +393,15 @@ building the summary.
 
 ## Tested reproduction
 
-Use a fresh Bash shell and a writable personal Lustre directory. In the
-following commands, set `analysis` to your TausFCCee clone and
-`STUDENT_LUSTRE` to that directory.
+Use a fresh Bash shell and set `analysis` to your TausFCCee clone. A
+compact-summary replay can use private local scratch. For the raw runs or
+outputs you want to keep, set `STUDENT_OUTPUT_ROOT` to an authorized
+writable directory with enough space, such as your allocated Lustre area.
 
 ```bash
 cd "$analysis"
 source /cvmfs/sw.hsf.org/key4hep/releases/2026-04-08/x86_64-almalinux9-gcc14.2.0-opt/key4hep-stack/2026-04-08-i6h4f2/setup.sh
-spin_work=$(mktemp -d "$STUDENT_LUSTRE/tau-spin.XXXXXXXX")
+spin_work=$(mktemp -d "${STUDENT_OUTPUT_ROOT:-${TMPDIR:-/tmp}}/tau-spin.XXXXXXXX")
 mkdir "$spin_work/matplotlib"
 export MPLCONFIGDIR="$spin_work/matplotlib" PYTHONDONTWRITEBYTECODE=1
 ```
@@ -442,6 +443,11 @@ Given the three compact JSONs, regenerate the summary, six CSVs, and four
 plots. The retained shared JSONs below let you skip the raw loops. After a
 raw replay, replace the `spin_json` assignment with
 `spin_json="$spin_work"`. The generated JSONs live outside Git.
+
+Small samples can leave an angular bin or an inclusive channel without a
+fit. The summary records unavailable quantities as JSON `null` and blank
+CSV cells. Plots omit unavailable points. A one-event pion sample can have
+a fit even though its sample-spread diagnostic is unavailable.
 
 ```bash
 spin_json=/lhome/ific/a/airqui/FCC/TausFCCee/artifacts/tau_spin_raw_three_mc

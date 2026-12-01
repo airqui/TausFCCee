@@ -11,11 +11,11 @@ postprocessing.
 
 Here G means geometric selected-truth association. L_direct is the frozen immediate MC-contributor assignment, and L_ancestor maps it to nearest unique selected generator-level ancestry.
 
-Production and truth-link assignment live in the separate
-`FCC-tau-workflow` repository. It exports REC files, manifests, and
-L_direct/L_ancestor Parquet products; TausFCCee consumes those products as
-data. There are no runtime Python imports or absolute clone paths between the
-repositories.
+The separate `FCC-tau-workflow` repository produces REC EDM4hep files
+and MC–PFO assignment tables. Product manifests tell TausFCCee which
+files and source identities belong together and point to their provenance
+and validation receipts. TausFCCee reads the data through the manifest
+independently of the workflow checkout.
 
 Start with:
 

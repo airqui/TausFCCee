@@ -76,10 +76,11 @@ validated `reco` mode. See [Troubleshooting](TROUBLESHOOTING.md).
 **Purpose.** Compare geometric association, immediate MC contribution, and
 selected generator-level ancestry without treating them as interchangeable.
 
-**Inputs.** G Parquet output, workflow L_direct/L_ancestor products, source REC
-provenance, and a canonical `fcc_tau_workflow_product_manifest_v2` manifest.
+**Inputs.** G Parquet output, the direct and ancestor MC–PFO assignment
+tables, and the reconstruction and association product manifest that
+identifies their source REC files and provenance.
 
-**Command.** First validate the interface and manifest:
+**Command.** Inspect the interface and manifest structure:
 
 ```bash
 export WORKFLOW_MANIFEST=/path/to/workflow_products.yaml
@@ -91,6 +92,12 @@ python -c 'import sys; from modules.fcc_workflow_interface import load_product_m
 Then provide the campaign-level product paths through the migration config in
 Recipe C. There is deliberately no `--workflow-manifest` option on the matrix
 script; its actual CLI is `--config`.
+
+The manifest load checks its metadata and declared identities. It does not
+rehash the data files or check MC indices in REC. The Phase 2B catalogue
+collector verifies the manifest against its receipt, checks the hashes of
+the inputs it reads, and verifies PFO coverage and ancestor targets
+against REC as part of the analysis.
 
 **Outputs.** Joined, truth-normalized comparison matrices and validations from
 Recipe C.
@@ -261,7 +268,7 @@ reduced. The identical inspector implementation applies to P8H and W. The
 frozen `selected_truth_v1` requirement is `generatorStatus == 1`,
 `p >= 1e-10 GeV`, and `abs(PDG) not in {12,14,16}`.
 
-The v2 inspector supports persisted L_direct and L_ancestor only: G and
+The event inspector supports persisted `L_direct` and `L_ancestor` only. G and
 presentation filters such as hadronization collapsing are intentionally
 unsupported. The genealogy
 is shown exactly as stored, including shared nodes, disconnected components,
