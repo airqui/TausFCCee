@@ -19,6 +19,8 @@ independently of the workflow checkout.
 
 Start with:
 
+- File-by-file examples for RAW tau spin, REC inspection and MC–PFO
+  performance in [examples/student](examples/student).
 - [FCC analysis quick start](docs/QUICKSTART.md)
 - [Maintained analysis recipes](docs/ANALYSIS_RECIPES.md)
 - [Scientific definitions](docs/SCIENTIFIC_DEFINITIONS.md)
