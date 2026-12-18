@@ -385,6 +385,13 @@ fitted curve, or SM overlay.
 
 ## Maintained entry points and script roles
 
+For a hands-on introduction using one official PYTHIA8 HepMC3 file, see
+[`generator_tau.py`](../examples/student/generator_tau.py) and the
+[student exercise](https://github.com/airqui/FCC-tau-workflow/blob/integration/fcc-tau-benchmark-handover/docs/STUDENT_HOWTO.md#3-tau-y-polarización-a-nivel-generador).
+The example plots the polarimeter densities and fits the inclusive and
+angular-bin longitudinal polarizations using the same definitions.
+
+
 The maintained generator-level entry point is
 `scripts/analysis/benchmark_tau_spin_raw_three_mc.py`. Its `sample` command
 builds one compact raw-record result, and its `summarize` command builds the
